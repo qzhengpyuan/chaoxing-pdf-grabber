@@ -21,3 +21,14 @@
 Thumbs.db
 .vscode/
 .idea/
+
+# 维护文档与本地笔记：只留工作区，不进仓库（2026-12-05 仓库内容边界）
+PLAN.md
+HISTORY.md
+AGENTS.md
+CHANGELOG.md
+RELEASE_NOTES.md
+ROADMAP.md
+CLAUDE.md
+GEMINI.md
+.cursorrules
