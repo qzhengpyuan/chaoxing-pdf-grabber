@@ -57,6 +57,40 @@ test("ensurePdfExtension / makeUniquePath", () => {
   assert.equal(api.makeUniquePath(["课件", "绪论.pdf"], used), "课件/绪论 (3).pdf");
 });
 
+test("timestampForName：本地时间 YYYYMMDD-HHmm", () => {
+  const name = api.timestampForName(new Date(2026, 11, 6, 20, 22));
+  assert.equal(name, "20261206-2022");
+});
+
+test("buildFileName：课程_范围_时间戳，清空段与非法字符", () => {
+  assert.equal(api.buildFileName(["生物信息学", "第1章", "20261206-2022"], ".zip"), "生物信息学_第1章_20261206-2022.zip");
+  assert.equal(api.buildFileName(["", 'a/b:c', "  "], ".txt"), "a_b_c.txt");
+  assert.equal(api.buildFileStem(["", null, "  "]), "未命名");
+  const long = api.buildFileName(["x".repeat(200)], ".zip");
+  assert.ok(long.length <= 120 && long.endsWith(".zip"), long);
+});
+
+test("isCodeLikePdfName：32 位十六进制（含保留原扩展名）算代号", () => {
+  for (const name of ["05b8076af31a4ffe97b263ba1cb1ddcf.pdf", "05b8076af31a4ffe97b263ba1cb1ddcf.pptx.pdf", "", "  "]) {
+    assert.equal(api.isCodeLikePdfName(name), true, name);
+  }
+  for (const name of ["绪论.pdf", "第1章 绪论.pptx.pdf", "2026 抗体工程实验.pdf"]) {
+    assert.equal(api.isCodeLikePdfName(name), false, name);
+  }
+});
+
+test("hydrateRecord：缺名/代号回落 节名_序号.pdf，正常名保留", () => {
+  const section = { id: "s1", displayName: "第1节 绪论" };
+  const tree = { courseName: "生物信息学", courseId: "1", clazzid: "2", cpi: "3" };
+  const blank = api.hydrateRecord(tree, section, { objectid: "05b8076af31a4ffe97b263ba1cb1ddcf", filename: "" }, 2);
+  assert.equal(blank.filename, "第1节 绪论_02.pdf");
+  assert.deepEqual(blank.zipParts.slice(0, 2), ["未分组章节", "第1节 绪论"]);
+  const coded = api.hydrateRecord(tree, section, { objectid: "05b8076af31a4ffe97b263ba1cb1ddcf", filename: "05b8076af31a4ffe97b263ba1cb1ddcf.pptx.pdf" }, 1);
+  assert.equal(coded.filename, "第1节 绪论_01.pdf");
+  const named = api.hydrateRecord(tree, section, { objectid: "x", filename: "绪论.pptx" }, 1);
+  assert.equal(named.filename, "绪论.pptx.pdf");
+});
+
 /* ---------------- 2. 传输校验（对应「5 个文件全误报」那次事故） ---------------- */
 
 test("verifyTransferSize：一致 / 容差内不报", () => {

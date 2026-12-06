@@ -760,6 +760,11 @@
         return;
       }
 
+      const stamp = timestampForName();
+      const zipName = scopeType === "chapter"
+        ? buildFileName([tree.courseName, scopeName, "PDF", stamp], ".zip")
+        : buildFileName([tree.courseName, "全部PDF", stamp], ".zip");
+      const exportName = buildFileName([tree.courseName, scopeType === "chapter" ? scopeName : "全部", "直链清单", stamp], ".txt");
       const totalBytes = records.reduce((sum, item) => sum + (Number(item.length) || 0), 0);
       const zipRisk = getZipRisk(records, totalBytes);
       if (zipRisk.blocked) {
@@ -773,8 +778,8 @@
           scopeName,
           totalBytes,
           records,
-          zipName: scopeType === "chapter" ? `${scopeName}.zip` : `${tree.courseName}.zip`,
-          exportName: `${scopeName}课件直链清单.txt`,
+          zipName,
+          exportName,
           reason: zipRisk.reason,
           onForceZip: async () => {
             const forceRestore = setButtonBusy(button, "强制生成");
@@ -791,14 +796,14 @@
                 doc,
                 tree,
                 records,
-                scopeType === "chapter" ? `${scopeName}.zip` : `${tree.courseName}.zip`,
+                zipName,
                 forceProgress
               );
               forcePanel.update({
                 stage: "已完成",
                 current: 1,
                 total: 1,
-                detail: scopeType === "chapter" ? `${scopeName}.zip` : `${tree.courseName}.zip`,
+                detail: zipName,
               });
               showToast(doc, "已生成 ZIP。", "success");
             } catch (error) {
@@ -820,9 +825,6 @@
       }
 
       setButtonText(button, "打包中");
-      const zipName = scopeType === "chapter"
-        ? `${scopeName}.zip`
-        : `${tree.courseName}.zip`;
       await downloadZip(doc, tree, records, zipName, progress);
       progressPanel.update({
         stage: "已完成",
@@ -1247,7 +1249,7 @@
   async function getSectionPdfRecords(doc, tree, section, cache) {
     const cached = cache.sections[section.id];
     if (cached && cached.records && cached.records.length > 0 && Date.now() - cached.fetchedAt < METADATA_CACHE_TTL_MS) {
-      return cached.records.map((record) => hydrateRecord(tree, section, record));
+      return cached.records.map((record, index) => hydrateRecord(tree, section, record, index + 1));
     }
 
     let objectIds = [];
@@ -1263,7 +1265,7 @@
 
     const records = [];
 
-    for (const objectId of objectIds) {
+    for (const [index, objectId] of objectIds.entries()) {
       let metadata = null;
       try {
         metadata = await fetchPdfMetadata(objectId);
@@ -1274,11 +1276,11 @@
 
       records.push(hydrateRecord(tree, section, {
         objectid: metadata.objectid || objectId,
-        filename: metadata.filename || `${objectId}.pdf`,
+        filename: metadata.filename || "",
         pdf: metadata.pdf,
         length: Number(metadata.length) || 0,
         pagenum: Number(metadata.pagenum) || 0,
-      }));
+      }, index + 1));
     }
 
     if (records.length > 0) {
@@ -1293,9 +1295,12 @@
     return records;
   }
 
-  function hydrateRecord(tree, section, record) {
-    const filename = ensurePdfExtension(sanitizeFileName(record.filename || `${record.objectid}.pdf`));
+  function hydrateRecord(tree, section, record, seq) {
     const sectionDisplayName = section.displayName || section.title || section.id;
+    const rawName = String(record.filename || "").trim();
+    const filename = isCodeLikePdfName(rawName)
+      ? buildPdfFallbackName(sectionDisplayName, seq)
+      : ensurePdfExtension(sanitizeFileName(rawName));
     const chapterDisplayName = section.chapterDisplayName || "未分组章节";
 
     return {
@@ -1997,7 +2002,8 @@
       try {
         const arrayBuffer = await fetchPdfArrayBuffer(record.pdf, record);
         const blob = new Blob([arrayBuffer], { type: "application/pdf" });
-        const filename = makeUniqueFileName(record.filename, usedNames);
+        const stem = record.filename.replace(/\.pdf$/i, "");
+        const filename = makeUniqueFileName(buildFileName([record.courseName, record.sectionDisplayName, stem], ".pdf"), usedNames);
         triggerBlobDownload(doc, blob, filename);
       } catch (error) {
         console.warn(`[${APP_NAME}] PDF 下载失败，已跳过：${record.linkPath}`, error);
@@ -2570,6 +2576,38 @@
 
   function ensurePdfExtension(filename) {
     return /\.pdf$/i.test(filename) ? filename : `${filename}.pdf`;
+  }
+
+  function timestampForName(date) {
+    const d = date || new Date();
+    const pad = (value) => String(value).padStart(2, "0");
+    return `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}`;
+  }
+
+  function buildFileStem(parts) {
+    const cleaned = parts
+      .map((part) => String(part || "").trim())
+      .filter(Boolean)
+      .map((part) => sanitizeFileName(part))
+      .filter((part) => part && part !== "未命名");
+    return cleaned.join("_") || "未命名";
+  }
+
+  function buildFileName(parts, ext) {
+    const safeExt = ext.startsWith(".") ? ext : `.${ext}`;
+    return `${buildFileStem(parts).slice(0, 120 - safeExt.length)}${safeExt}`;
+  }
+
+  // 元数据缺失时，学习通会拿 32 位 objectid 当文件名（可能还带原始扩展名）
+  function isCodeLikePdfName(filename) {
+    const stem = String(filename || "").replace(/\.pdf$/i, "").trim();
+    if (!stem) return true;
+    return /^[0-9a-f]{32}(\.[a-z0-9]{1,8})?$/i.test(stem);
+  }
+
+  function buildPdfFallbackName(sectionName, seq) {
+    const index = String(Math.max(1, Number(seq) || 1)).padStart(2, "0");
+    return ensurePdfExtension(`${sanitizeFileName(sectionName || "未命名小节")}_${index}`);
   }
 
   function makeUniquePath(parts, usedPaths) {
