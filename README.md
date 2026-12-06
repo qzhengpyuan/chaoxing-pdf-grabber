@@ -6,7 +6,7 @@
 
 > **这是修复版 fork，不是原作者的官方版本。**
 > 原始项目：[Acselerator/chaoxing-pdf-grabber](https://github.com/Acselerator/chaoxing-pdf-grabber)（MIT，作者 Acselerator）。
-> 本仓库在它的基础上修复了「点全课 ZIP 后解析完没反应、不下载也不报错」等问题，改动清单见 [CHANGELOG](CHANGELOG.md)，上游 PR：[#1](https://github.com/Acselerator/chaoxing-pdf-grabber/pull/1)。
+> 本仓库在它的基础上修复了「点全课 ZIP 后解析完没反应、不下载也不报错」等问题，上游 PR：[#1](https://github.com/Acselerator/chaoxing-pdf-grabber/pull/1)。
 > 如果上游合了 PR，请优先用上游版本。
 
 一个运行在浏览器端的 **Tampermonkey / Violentmonkey / ScriptCat** 用户脚本。采用纯前端架构，无需配置环境，无服务器参与。一键提取学习通/超星课程中可访问的高清 PDF 课件直链，并支持将全课或单独章节课件无损打包为 ZIP 下载，为您带来绝对安全、极简的离线学习体验。
